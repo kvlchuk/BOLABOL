@@ -20,6 +20,11 @@ public struct ASRModelCapabilities: Codable, Equatable, Sendable {
     public var approxDownloadBytes: Int64
     public var isRecommendedForPrimaryRU: Bool
     public var isRecommendedForEnDeFrEs: Bool
+    /// Subset of `supportedLanguageCodes` the engine may pick on its own when
+    /// the user leaves language detection on Auto. `nil` means "all of them".
+    /// A code left out is still transcribable when forced explicitly; speech in
+    /// it is simply recognised as the closest listed language.
+    public var autoDetectLanguageCodes: [String]?
 
     public struct OSVersion: Codable, Equatable, Sendable, Comparable {
         public var majorVersion: Int
@@ -58,7 +63,8 @@ public struct ASRModelCapabilities: Codable, Equatable, Sendable {
         minOSVersion: OSVersion? = nil,
         approxDownloadBytes: Int64,
         isRecommendedForPrimaryRU: Bool = false,
-        isRecommendedForEnDeFrEs: Bool = false
+        isRecommendedForEnDeFrEs: Bool = false,
+        autoDetectLanguageCodes: [String]? = nil
     ) {
         self.supportsAutoLanguageDetect = supportsAutoLanguageDetect
         self.supportedLanguageCodes = supportedLanguageCodes
@@ -67,6 +73,7 @@ public struct ASRModelCapabilities: Codable, Equatable, Sendable {
         self.approxDownloadBytes = approxDownloadBytes
         self.isRecommendedForPrimaryRU = isRecommendedForPrimaryRU
         self.isRecommendedForEnDeFrEs = isRecommendedForEnDeFrEs
+        self.autoDetectLanguageCodes = autoDetectLanguageCodes
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -77,6 +84,7 @@ public struct ASRModelCapabilities: Codable, Equatable, Sendable {
         case approxDownloadBytes
         case isRecommendedForPrimaryRU
         case isRecommendedForEnDeFrEs
+        case autoDetectLanguageCodes
     }
 
     public init(from decoder: Decoder) throws {
@@ -88,7 +96,8 @@ public struct ASRModelCapabilities: Codable, Equatable, Sendable {
             minOSVersion: try container.decodeIfPresent(OSVersion.self, forKey: .minOSVersion),
             approxDownloadBytes: try container.decode(Int64.self, forKey: .approxDownloadBytes),
             isRecommendedForPrimaryRU: try container.decodeIfPresent(Bool.self, forKey: .isRecommendedForPrimaryRU) ?? false,
-            isRecommendedForEnDeFrEs: try container.decodeIfPresent(Bool.self, forKey: .isRecommendedForEnDeFrEs) ?? false
+            isRecommendedForEnDeFrEs: try container.decodeIfPresent(Bool.self, forKey: .isRecommendedForEnDeFrEs) ?? false,
+            autoDetectLanguageCodes: try container.decodeIfPresent([String].self, forKey: .autoDetectLanguageCodes)
         )
     }
 
@@ -101,6 +110,7 @@ public struct ASRModelCapabilities: Codable, Equatable, Sendable {
         try container.encode(approxDownloadBytes, forKey: .approxDownloadBytes)
         try container.encode(isRecommendedForPrimaryRU, forKey: .isRecommendedForPrimaryRU)
         try container.encode(isRecommendedForEnDeFrEs, forKey: .isRecommendedForEnDeFrEs)
+        try container.encodeIfPresent(autoDetectLanguageCodes, forKey: .autoDetectLanguageCodes)
     }
 }
 
@@ -122,6 +132,16 @@ public extension ASRModelCapabilities {
             }
             return code
         }
+    }
+
+    /// Languages the engine may choose by itself in Auto mode: the configured
+    /// auto-detect subset, narrowed to codes the model really supports. Falls
+    /// back to every explicit language when no subset is configured.
+    var autoDetectCandidates: [String] {
+        let explicit = explicitSupportedLanguageCodes
+        guard let autoDetectLanguageCodes else { return explicit }
+        let narrowed = explicit.filter { autoDetectLanguageCodes.contains($0.lowercased()) }
+        return narrowed.isEmpty ? explicit : narrowed
     }
 
     /// Whether this descriptor can transcribe an explicitly selected input
@@ -739,7 +759,10 @@ public enum TinyASRCatalog {
             minOSVersion: nil,
             approxDownloadBytes: 33_000_000,
             isRecommendedForPrimaryRU: true,
-            isRecommendedForEnDeFrEs: true
+            isRecommendedForEnDeFrEs: true,
+            // Ukrainian stays transcribable when forced, but Auto never picks
+            // it: the recognizer settles on Russian or English instead.
+            autoDetectLanguageCodes: ["ru", "en"]
         )
     )
 }

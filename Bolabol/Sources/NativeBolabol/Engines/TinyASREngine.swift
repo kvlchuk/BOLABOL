@@ -38,6 +38,11 @@ actor TinyASREngine: TranscriptionEngine {
         guard !samples.isEmpty else { throw TinyASREngineError.emptyAudio }
 
         let language = resolveLanguage(request: request, state: state, samples: samples)
+        if ProcessInfo.processInfo.environment["BOLABOL_TINYASR_DEBUG"] != nil {
+            FileHandle.standardError.write(Data(
+                "[tinyasr] samples=\(samples.count) duration=\(String(format: "%.2f", Double(samples.count) / 16_000))s language=\(language)\n".utf8
+            ))
+        }
         let text = try transcribeFile(samples: samples, language: language, state: state)
 
         let elapsed = Date().timeIntervalSince(startedAt)
@@ -130,9 +135,11 @@ actor TinyASREngine: TranscriptionEngine {
 
         var languageBuffer = [CChar](repeating: 0, count: 16)
         var probability: Float = 0
-        let candidates = model.capabilities.supportedLanguageCodes
-            .filter { $0 != "auto" }
+        let candidates = model.capabilities.autoDetectCandidates
             .joined(separator: ",")
+        guard !candidates.isEmpty else {
+            return model.capabilities.supportedLanguageCodes.first(where: { $0 != "auto" }) ?? "ru"
+        }
 
         let detected = samples.withUnsafeBufferPointer { buffer in
             candidates.withCString { candidatePointer in
@@ -199,64 +206,85 @@ actor TinyASREngine: TranscriptionEngine {
     // MARK: - Audio
 
     /// Decodes any AVFoundation-supported file into 16 kHz mono float PCM.
+    ///
+    /// AVFoundation quirks handled here — each one either truncated the audio
+    /// or made the recognizer hear noise instead of speech:
+    ///  - buffers are created in `processingFormat`, the decoded PCM layout:
+    ///    handing the converter a raw `fileFormat` buffer yields garbage for
+    ///    compressed files (and traps on non-PCM ones such as AAC in .m4a);
+    ///  - `read(into:)` can return fewer frames than the buffer holds, so the
+    ///    source is consumed in a loop instead of a single call;
+    ///  - one `AVAudioConverter` only emits output for its first
+    ///    `convert(to:error:withInputFromBlock:)` call, so every block gets a
+    ///    fresh converter.
     private static func loadAudio16kMono(from url: URL) async throws -> [Float] {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[Float], Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     let file = try AVAudioFile(forReading: url)
+                    let sourceFormat = file.processingFormat
                     guard let targetFormat = AVAudioFormat(
                         commonFormat: .pcmFormatFloat32,
                         sampleRate: 16_000,
                         channels: 1,
                         interleaved: false
-                    ), let converter = AVAudioConverter(from: file.fileFormat, to: targetFormat) else {
-                        throw TinyASREngineError.conversionFailed
-                    }
-
-                    let inputFrameCount = AVAudioFrameCount(file.length)
-                    let outputCapacity = AVAudioFrameCount(
-                        Double(file.length) * targetFormat.sampleRate / file.fileFormat.sampleRate
-                    ) + 1024
-                    guard let buffer = AVAudioPCMBuffer(
-                        pcmFormat: targetFormat,
-                        frameCapacity: max(outputCapacity, 1024)
                     ) else {
                         throw TinyASREngineError.conversionFailed
                     }
 
-                    var inputDone = false
-                    var conversionError: NSError?
-                    converter.convert(to: buffer, error: &conversionError) { _, status in
-                        if inputDone {
-                            status.pointee = .endOfStream
-                            return nil
+                    let sourceRate = max(sourceFormat.sampleRate, 1)
+                    let blockFrames = AVAudioFrameCount(max(4_096, sourceRate))
+                    let outputBlockFrames = AVAudioFrameCount(
+                        Double(blockFrames) * targetFormat.sampleRate / sourceRate
+                    ) + 64
+                    var samples: [Float] = []
+                    samples.reserveCapacity(
+                        Int(Double(file.length) * targetFormat.sampleRate / sourceRate) + 4_096
+                    )
+
+                    while file.framePosition < AVAudioFramePosition(file.length) {
+                        guard let converter = AVAudioConverter(from: sourceFormat, to: targetFormat),
+                              let inputBuffer = AVAudioPCMBuffer(
+                                pcmFormat: sourceFormat,
+                                frameCapacity: blockFrames
+                              ), let outputBuffer = AVAudioPCMBuffer(
+                                pcmFormat: targetFormat,
+                                frameCapacity: outputBlockFrames
+                              ) else {
+                            throw TinyASREngineError.conversionFailed
                         }
-                        inputDone = true
-                        status.pointee = .haveData
-                        guard let inputBuffer = AVAudioPCMBuffer(
-                            pcmFormat: file.fileFormat,
-                            frameCapacity: max(inputFrameCount, 1)
-                        ) else {
-                            status.pointee = .endOfStream
-                            return nil
-                        }
+
                         do {
                             try file.read(into: inputBuffer)
-                            return inputBuffer
                         } catch {
-                            status.pointee = .endOfStream
-                            return nil
+                            // End of file: keep whatever was decoded already.
+                            break
+                        }
+                        if inputBuffer.frameLength == 0 { break }
+
+                        var conversionError: NSError?
+                        var inputProvided = false
+                        converter.convert(to: outputBuffer, error: &conversionError) { _, status in
+                            if inputProvided {
+                                status.pointee = .endOfStream
+                                return nil
+                            }
+                            inputProvided = true
+                            status.pointee = .haveData
+                            return inputBuffer
+                        }
+                        if let conversionError { throw conversionError }
+
+                        if let channel = outputBuffer.floatChannelData?[0], outputBuffer.frameLength > 0 {
+                            samples.append(contentsOf: UnsafeBufferPointer(
+                                start: channel,
+                                count: Int(outputBuffer.frameLength)
+                            ))
                         }
                     }
-                    if let conversionError { throw conversionError }
 
-                    guard let channels = buffer.floatChannelData else {
-                        throw TinyASREngineError.conversionFailed
-                    }
-                    continuation.resume(returning: Array(UnsafeBufferPointer(
-                        start: channels[0],
-                        count: Int(buffer.frameLength)
-                    )))
+                    guard !samples.isEmpty else { throw TinyASREngineError.emptyAudio }
+                    continuation.resume(returning: samples)
                 } catch {
                     continuation.resume(throwing: error)
                 }
