@@ -206,13 +206,17 @@ The distributed macOS build is Developer ID signed and notarized.
 ### This fork's build
 
 Unofficial builds with the local **tinyasr** engine (ru/en/uk, ~42 MB, runs fully
-offline) are attached to [Releases](https://github.com/kvlchuk/BOLABOL/releases) as
-`BOLABOL.dmg`. Same install steps. They are ad-hoc signed rather than notarized, so
-on first launch either right-click the app and choose **Open**, or run:
+offline). One line in Terminal — downloads the DMG, installs into `/Applications`,
+clears the quarantine flag and launches the app:
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/Bolabol.app
+curl -fsSL https://raw.githubusercontent.com/kvlchuk/BOLABOL/main/Bolabol/script/install.sh | bash -s -- --from-github --open
 ```
+
+Or grab [`BOLABOL.dmg`](https://github.com/kvlchuk/BOLABOL/releases/latest/download/BOLABOL.dmg)
+from Releases and drag it into Applications. These builds are ad-hoc signed rather
+than notarized, so an app downloaded through a browser needs right-click → **Open**
+the first time; the script above removes the flag for you.
 
 Speech models are not inside the DMG — after launching, open
 **Settings → Local models** and press **Download** next to *tinyasr en-ru-uk*.

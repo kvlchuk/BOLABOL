@@ -5,8 +5,8 @@ set -euo pipefail
 APP_NAME="Bolabol"
 VOLUME_NAME="Bolabol"
 INSTALL_DIR="${INSTALL_DIR:-/Applications}"
-REPO="${BOLABOL_REPO:-Pavan-Gopa/Bolabol}"
-DMG_PATTERN="${BOLABOL_DMG_PATTERN:-Bolabol*.dmg}"
+REPO="${BOLABOL_REPO:-kvlchuk/BOLABOL}"
+DMG_PATTERN="${BOLABOL_DMG_PATTERN:-*.dmg}"
 OPEN_AFTER=0
 FROM_GITHUB=0
 DMG_PATH=""
@@ -20,9 +20,9 @@ Usage:
   ./script/install.sh --from-github [--open]
 
 Options:
-  --from-github   Download the latest Bolabol*.dmg from the private GitHub release
-                  (requires: gh auth login with access to the private repo)
-  --open          Open the install folder after success
+  --from-github   Download the DMG from the latest GitHub release of $REPO
+                  (curl by default, gh when it is installed and authenticated)
+  --open          Launch the installed app
   -h, --help      Show this help
 
 Environment:
@@ -74,13 +74,22 @@ cleanup() {
 trap cleanup EXIT
 
 if [[ "$FROM_GITHUB" -eq 1 ]]; then
-  if ! command -v gh >/dev/null 2>&1; then
-    echo "error: GitHub CLI (gh) is required for --from-github" >&2
-    exit 1
-  fi
   TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/bolabol-install.XXXXXX")"
   echo "=== Downloading latest $DMG_PATTERN from $REPO ==="
-  gh release download -R "$REPO" -p "$DMG_PATTERN" -D "$TMP_DIR"
+  if command -v gh >/dev/null 2>&1; then
+    gh release download -R "$REPO" -p "$DMG_PATTERN" -D "$TMP_DIR"
+  else
+    # Plain curl needs no login and, unlike a browser, leaves no
+    # com.apple.quarantine attribute behind.
+    ASSET_URL="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
+      | grep -oE '"browser_download_url": *"[^"]+"' | head -n 1 | cut -d'"' -f4)"
+    [[ -n "$ASSET_URL" ]] || {
+      echo "error: no .dmg asset on the latest release of $REPO" >&2
+      exit 1
+    }
+    echo "Downloading: $ASSET_URL"
+    curl -fL --progress-bar -o "$TMP_DIR/BOLABOL.dmg" "$ASSET_URL"
+  fi
   DMG_PATH="$(find "$TMP_DIR" -maxdepth 1 -type f -name '*.dmg' | sort | head -n 1)"
   if [[ -z "$DMG_PATH" || ! -f "$DMG_PATH" ]]; then
     echo "error: no DMG asset matched $DMG_PATTERN in the latest release of $REPO" >&2
@@ -136,11 +145,16 @@ if [[ ! -x "$DEST/Contents/MacOS/Bolabol" ]]; then
   echo "warning: could not confirm executable Contents/MacOS/Bolabol" >&2
 fi
 
+# Builds are ad-hoc signed, not notarized. A browser download stamps the app
+# with com.apple.quarantine and Gatekeeper then insists on right-click → Open;
+# clearing the attribute makes a plain double-click work.
+xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
+
 echo "=== Verifying signature (informational) ==="
 codesign -dv --verbose=2 "$DEST" 2>&1 | sed -n '1,12p' || true
 spctl -a -vv "$DEST" 2>&1 || true
 
 echo "=== Installed: $DEST ==="
 if [[ "$OPEN_AFTER" -eq 1 ]]; then
-  open "$INSTALL_DIR"
+  open "$DEST"
 fi
