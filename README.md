@@ -16,7 +16,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Pavan-Gopa/BOLABOL/releases/latest/download/BOLABOL.dmg"><img src="https://img.shields.io/badge/Download-BOLABOL-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Download BOLABOL"></a>
+  <a href="https://github.com/kvlchuk/BOLABOL/releases/latest/download/BOLABOL.dmg"><img src="https://img.shields.io/badge/Download-BOLABOL%20%2B%20tinyasr-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Download BOLABOL"></a>
+  <a href="Bolabol/INSTALL-RU.md"><img src="https://img.shields.io/badge/Инструкция-по%20установке-2ea44f?style=for-the-badge&logo=readme&logoColor=white" alt="Инструкция по установке (RU)"></a>
 </p>
 
 <p align="center">
@@ -35,6 +36,7 @@
   <a href="#local--cloud-ai">AI engines</a> ·
   <a href="#translation">Translation</a> ·
   <a href="#install">Install</a> ·
+  <a href="Bolabol/INSTALL-RU.md"><strong>Установка по-русски</strong></a> ·
   <a href="#license">Licensing</a>
 </p>
 
@@ -194,32 +196,41 @@ BOLABOL is **local-first**, not local-only.
 
 ### Download
 
-Already using BOLABOL 1.0.5 or later? Choose **Bolabol → Check for Updates…** to install the latest signed release.
+**This fork** adds the local **tinyasr** engine (ru/en/uk, ~42 MB, runs fully
+offline) to the local-models picker.
 
-1. Download **[BOLABOL.dmg](https://github.com/Pavan-Gopa/BOLABOL/releases/latest/download/BOLABOL.dmg)**.
-2. Open the disk image.
-3. Drag **BOLABOL** into **Applications**.
-4. Launch the app and complete the first-run setup.
-
-The distributed macOS build is Developer ID signed and notarized.
-
-### This fork's build
-
-Unofficial builds with the local **tinyasr** engine (ru/en/uk, ~42 MB, runs fully
-offline). One line in Terminal — downloads the DMG, installs into `/Applications`,
+One line in Terminal — downloads the DMG, installs into `/Applications`,
 clears the quarantine flag and launches the app:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kvlchuk/BOLABOL/main/Bolabol/script/install.sh | bash -s -- --from-github --open
 ```
 
-Or grab [`BOLABOL.dmg`](https://github.com/kvlchuk/BOLABOL/releases/latest/download/BOLABOL.dmg)
-from Releases and drag it into Applications. These builds are ad-hoc signed rather
-than notarized, so an app downloaded through a browser needs right-click → **Open**
-the first time; the script above removes the flag for you.
+Or download **[BOLABOL.dmg](https://github.com/kvlchuk/BOLABOL/releases/latest/download/BOLABOL.dmg)**,
+open the disk image and drag the app into **Applications**.
+
+📄 **[Инструкция по установке (RU)](Bolabol/INSTALL-RU.md)** — she also ships
+inside the DMG as `Инструкция.txt`, and covers the *"unknown developer"*
+warning: these builds are ad-hoc signed, not notarized, so a browser
+download needs right-click → **Open** the first time (the script above
+clears the flag for you).
 
 Speech models are not inside the DMG — after launching, open
 **Settings → Local models** and press **Download** next to *tinyasr en-ru-uk*.
+
+<details>
+<summary><strong>Upstream build (without tinyasr)</strong></summary>
+
+1. Download **[BOLABOL.dmg](https://github.com/Pavan-Gopa/BOLABOL/releases/latest/download/BOLABOL.dmg)**.
+2. Open the disk image.
+3. Drag **BOLABOL** into **Applications**.
+4. Launch the app and complete the first-run setup.
+
+Upstream builds are Developer ID signed and notarized. Note that **Bolabol →
+Check for Updates…** talks to the upstream feed, so an upstream release newer
+than 1.1.4 will replace this build and drop tinyasr.
+
+</details>
 
 ---
 
@@ -229,12 +240,14 @@ Speech models are not inside the DMG — after launching, open
 The application source is in [`Bolabol/`](Bolabol/).
 
 ```bash
-git clone https://github.com/Pavan-Gopa/BOLABOL.git
+git clone https://github.com/kvlchuk/BOLABOL.git
 cd BOLABOL/Bolabol
-./script/build_and_run.sh
+./script/package_local.sh   # needs the Swift 6.4 toolchain, no Xcode
+./script/make_dmg.sh        # -> dist/BOLABOL.dmg
 ```
 
-Release tooling is available in [`Bolabol/script/`](Bolabol/script/).
+`./script/build_and_run.sh` is the upstream Xcode-based flow. Release tooling
+lives in [`Bolabol/script/`](Bolabol/script/).
 
 </details>
 
