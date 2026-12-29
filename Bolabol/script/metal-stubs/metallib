@@ -1,0 +1,8 @@
+#!/bin/zsh
+out=""; prev=""
+for a in "$@"; do
+  [[ "$prev" == "-o" ]] && out="$a"
+  prev="$a"
+done
+[[ -n "$out" ]] && : > "$out"
+exit 0

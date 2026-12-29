@@ -203,6 +203,20 @@ Already using BOLABOL 1.0.5 or later? Choose **Bolabol → Check for Updates…*
 
 The distributed macOS build is Developer ID signed and notarized.
 
+### This fork's build
+
+Unofficial builds with the local **tinyasr** engine (ru/en/uk, ~42 MB, runs fully
+offline) are attached to [Releases](https://github.com/kvlchuk/BOLABOL/releases) as
+`BOLABOL.dmg`. Same install steps. They are ad-hoc signed rather than notarized, so
+on first launch either right-click the app and choose **Open**, or run:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Bolabol.app
+```
+
+Speech models are not inside the DMG — after launching, open
+**Settings → Local models** and press **Download** next to *tinyasr en-ru-uk*.
+
 ---
 
 <details>

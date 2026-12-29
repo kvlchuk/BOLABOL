@@ -20,7 +20,9 @@ APP_VERSION="${APP_VERSION:-1.1.4}"
 APP_BUILD="${APP_BUILD:-$(date +%Y%m%d%H%M)}"
 
 TOOLCHAIN_BIN="${TOOLCHAIN_BIN:-$HOME/Library/Developer/Toolchains/swift-6.4.4-RELEASE.xctoolchain/usr/bin}"
-METAL_STUB_DIR="${METAL_STUB_DIR:-/tmp/metal-stub}"
+# Committed stubs, so a rebuild works on a fresh clone and after a reboot
+# (/tmp used to be wiped, breaking the build until the stubs were recreated).
+METAL_STUB_DIR="${METAL_STUB_DIR:-$ROOT_DIR/script/metal-stubs}"
 SDK_PATH="$(xcrun --sdk macosx --show-sdk-path)"
 
 export PATH="$METAL_STUB_DIR:$TOOLCHAIN_BIN:$PATH"

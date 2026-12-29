@@ -1,0 +1,16 @@
+#!/bin/zsh
+# Заглушка компилятора Metal: создаёт ожидаемые SwiftPM файлы-результаты.
+out=""; dia=""; dat=""
+prev=""
+for a in "$@"; do
+  case "$prev" in
+    -o) out="$a" ;;
+    -serialize-diagnostics) dia="$a" ;;
+    -MF) dat="$a" ;;
+  esac
+  prev="$a"
+done
+[[ -n "$out" ]] && echo 'MODULE stub;' > "$out"
+[[ -n "$dia" ]] && touch "$dia"
+[[ -n "$dat" ]] && touch "$dat"
+exit 0
