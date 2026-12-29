@@ -285,7 +285,7 @@ final class TranscriptionModelStore: ObservableObject {
                     }
                 }
 
-            case .canaryCoreML, .gigaAMCoreML:
+            case .canaryCoreML, .gigaAMCoreML, .tinyASR:
                 let destination = destinationURL(for: model)
                 let progressHandler: @Sendable (Double) -> Void = { [weak self] fraction in
                     Task { @MainActor [weak self] in
@@ -323,7 +323,7 @@ final class TranscriptionModelStore: ObservableObject {
                 model.modelFolderName,
                 isDirectory: true
             )
-        case .canaryCoreML, .gigaAMCoreML:
+        case .canaryCoreML, .gigaAMCoreML, .tinyASR:
             let baseRoot = SharedModelsRoot.resolve(configuredRoot: modelsDirectory, fileManager: fileManager)
             return baseRoot.appendingPathComponent(
                 model.relativeStorageSubpath,
@@ -349,7 +349,7 @@ final class TranscriptionModelStore: ObservableObject {
             }
         }
 
-        if model.backend == .canaryCoreML || model.backend == .gigaAMCoreML {
+        if model.backend == .canaryCoreML || model.backend == .gigaAMCoreML || model.backend == .tinyASR {
             return candidates.first { isCompleteGOModelFolder(at: $0, for: model) }
         }
 
@@ -497,6 +497,13 @@ final class TranscriptionModelStore: ObservableObject {
         }
         let visible = Set(contents.filter { !$0.hasPrefix(".") })
 
+        // tinyasr packs are plain files (a .tzf plus runtime models), not a
+        // compiled Core ML bundle, so they skip the .mlmodelc requirement.
+        if model.id.hasPrefix("tinyasr-") {
+            let packID = String(model.id.dropFirst("tinyasr-".count))
+            return Set(TinyASRCatalog.requiredFiles(packID: packID)).isSubset(of: visible)
+        }
+
         let hasCompiledModel = visible.contains { name in
             var itemIsDir: ObjCBool = false
             let itemURL = directory.appendingPathComponent(name, isDirectory: true)
@@ -532,6 +539,8 @@ final class TranscriptionModelStore: ObservableObject {
                 "JointDecision.mlmodelc",
                 "vocab.txt"
             ]
+        case let id where id.hasPrefix("tinyasr-"):
+            requiredItems = Set(TinyASRCatalog.requiredFiles(packID: String(id.dropFirst("tinyasr-".count))))
         default:
             return true
         }
@@ -558,6 +567,14 @@ final class TranscriptionModelStore: ObservableObject {
                 destination: destination,
                 progressHandler: progressHandler
             )
+        case .urlFiles(let packageID, let baseURL, let files):
+            return try await downloadURLFilesPackage(
+                packageID: packageID,
+                baseURL: baseURL,
+                files: files,
+                destination: destination,
+                progressHandler: progressHandler
+            )
         case .bolabolCDN(let packageID, let baseURL):
             return try await downloadBolabolCDNPackage(
                 packageID: packageID,
@@ -579,6 +596,91 @@ final class TranscriptionModelStore: ObservableObject {
                 userInfo: [NSLocalizedDescriptionKey: "FluidAudio install source handled via fluidAudioCoreML backend."]
             )
         }
+    }
+
+    /// Downloads plain HTTP files (tinyasr packs and their runtime files) into the model
+    /// folder, decompressing `.gz` payloads in place.
+    private func downloadURLFilesPackage(
+        packageID: String,
+        baseURL: URL,
+        files: [String: String],
+        destination: URL,
+        progressHandler: @escaping @Sendable (Double) -> Void
+    ) async throws -> URL {
+        try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
+
+        let entries = files.sorted { $0.key < $1.key }
+        guard !entries.isEmpty else {
+            throw NSError(
+                domain: "TranscriptionModelStore",
+                code: 12,
+                userInfo: [NSLocalizedDescriptionKey: "tinyasr package \(packageID) lists no files."]
+            )
+        }
+
+        let weightPerFile = 1.0 / Double(entries.count)
+        var completedWeight = 0.0
+
+        for (remoteName, localName) in entries {
+            try Task.checkCancellation()
+            let targetURL = destination.appendingPathComponent(localName)
+            let decompress = remoteName.hasSuffix(".gz")
+            let downloadURL = baseURL.appendingPathComponent(remoteName)
+            let stagingURL = destination.appendingPathComponent(localName + ".download")
+
+            let (tempURL, _) = try await urlSession.download(from: downloadURL)
+            try? fileManager.removeItem(at: stagingURL)
+            try fileManager.moveItem(at: tempURL, to: stagingURL)
+
+            if decompress {
+                let outputURL = try decompressGzipFile(at: stagingURL, to: targetURL)
+                try? fileManager.removeItem(at: targetURL)
+                try fileManager.moveItem(at: outputURL, to: targetURL)
+                try? fileManager.removeItem(at: stagingURL)
+            } else {
+                try? fileManager.removeItem(at: targetURL)
+                try fileManager.moveItem(at: stagingURL, to: targetURL)
+            }
+
+            completedWeight += weightPerFile
+            progressHandler(min(completedWeight, 1.0))
+        }
+
+        return destination
+    }
+
+    /// Inflates a gzip payload into `outputURL` (explicit, so the gzip header's
+    /// stored file name cannot rename the result) and returns that URL.
+    private func decompressGzipFile(at compressedURL: URL, to outputURL: URL) throws -> URL {
+        try? fileManager.removeItem(at: outputURL)
+        fileManager.createFile(atPath: outputURL.path, contents: nil)
+        let outputHandle = try FileHandle(forWritingTo: outputURL)
+        defer { try? outputHandle.close() }
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/gunzip")
+        process.arguments = ["-f", "-c", compressedURL.path]
+        process.standardOutput = outputHandle
+        let pipe = Pipe()
+        process.standardError = pipe
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            let message = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            throw NSError(
+                domain: "TranscriptionModelStore",
+                code: 13,
+                userInfo: [NSLocalizedDescriptionKey: "Распаковка не удалась: \(message.trimmingCharacters(in: .whitespacesAndNewlines))"]
+            )
+        }
+        guard fileManager.fileExists(atPath: outputURL.path) else {
+            throw NSError(
+                domain: "TranscriptionModelStore",
+                code: 14,
+                userInfo: [NSLocalizedDescriptionKey: "Ожидаемый файл \(outputURL.lastPathComponent) не появился."]
+            )
+        }
+        return outputURL
     }
 
     private func downloadHuggingFaceModel(

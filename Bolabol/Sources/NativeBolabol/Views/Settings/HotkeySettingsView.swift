@@ -630,12 +630,3 @@ struct HotkeySettingsView: View {
         )
     }
 }
-
-#Preview {
-    HotkeySettingsView()
-        .environmentObject(HotkeySettingsStore.live())
-        .environmentObject(GeneralSettingsStore.live())
-        .environmentObject(AccessibilityPermissionStore.live())
-        .environmentObject(TranscriptionModelStore.live())
-        .environmentObject(TranscriptionEngineStore.live())
-}

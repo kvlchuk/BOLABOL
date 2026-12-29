@@ -692,9 +692,3 @@ private struct HelpCallout: View {
         }
     }
 }
-
-#Preview {
-    HelpSettingsView()
-        .environmentObject(GeneralSettingsStore.live())
-        .frame(width: 720, height: 640)
-}

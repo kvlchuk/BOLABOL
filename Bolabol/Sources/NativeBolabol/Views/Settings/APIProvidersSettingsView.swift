@@ -1448,10 +1448,3 @@ private struct UsageInlineCard: View {
         )
     }
 }
-
-#Preview {
-    APIProvidersSettingsView()
-        .environmentObject(GeneralSettingsStore.live())
-        .environmentObject(PolishingEngineStore.live())
-        .environmentObject(UsageStatisticsStore.live())
-}

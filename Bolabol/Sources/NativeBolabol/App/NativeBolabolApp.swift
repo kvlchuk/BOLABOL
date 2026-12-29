@@ -40,6 +40,66 @@ struct NativeBolabolApp: App {
     init() {
         // Trigger swizzle once at the earliest possible moment
         NSScrollView.enforceOverlayStyle
+        Self.runTinyASRSmokeTestIfNeeded()
+    }
+
+    /// Headless check of the tinyasr C bridge:
+    /// `Bolabol --tinyasr-smoke <audio> [--lang ru|uk|en|auto]`
+    ///
+    /// Transcribes the file with the installed tinyasr pack and prints the
+    /// result to stdout, bypassing the whole UI stack.
+    private static func runTinyASRSmokeTestIfNeeded() {
+        let arguments = CommandLine.arguments
+        guard let flagIndex = arguments.firstIndex(of: "--tinyasr-smoke") else { return }
+        guard flagIndex + 1 < arguments.count else {
+            FileHandle.standardError.write(Data("usage: --tinyasr-smoke <audio> [--lang <code>]\n".utf8))
+            exit(2)
+        }
+
+        let audioURL = URL(fileURLWithPath: arguments[flagIndex + 1])
+        var forcedLanguage: String?
+        if let langIndex = arguments.firstIndex(of: "--lang"), langIndex + 1 < arguments.count {
+            forcedLanguage = arguments[langIndex + 1]
+        }
+
+        let catalog = TranscriptionModelCatalog.nativeWhisperKit
+        guard let descriptor = catalog.model(withID: "tinyasr-en-ru-uk") else {
+            FileHandle.standardError.write(Data("tinyasr-en-ru-uk missing from catalog\n".utf8))
+            exit(2)
+        }
+
+        let modelsRoot = SharedModelsRoot.resolve(
+            configuredRoot: FileManager.default
+                .homeDirectoryForCurrentUser
+                .appendingPathComponent("AI_LOCAL_MODELS/whisperkit", isDirectory: true)
+        )
+        let folderURL = modelsRoot.appendingPathComponent("tinyasr/en-ru-uk", isDirectory: true)
+        let engine = TinyASREngine(model: descriptor, modelFolderURL: folderURL)
+        let request = TranscriptionRequest(
+            audioFileURL: audioURL,
+            forcedLanguageCode: forcedLanguage
+        )
+
+        let started = Date()
+        let semaphore = DispatchSemaphore(value: 0)
+        // detached: the main thread blocks on the semaphore below, so the work
+        // must not be scheduled back onto the main actor.
+        Task.detached {
+            do {
+                let result = try await engine.transcribe(request)
+                let elapsed = Date().timeIntervalSince(started)
+                print(result.text)
+                FileHandle.standardError.write(
+                    Data("[tinyasr] \(String(format: "%.1f s", elapsed)) · auto language\n".utf8)
+                )
+            } catch {
+                FileHandle.standardError.write(Data("tinyasr error: \(error)\n".utf8))
+                exit(1)
+            }
+            semaphore.signal()
+        }
+        _ = semaphore.wait(timeout: .now() + 600)
+        exit(0)
     }
 
     var body: some Scene {

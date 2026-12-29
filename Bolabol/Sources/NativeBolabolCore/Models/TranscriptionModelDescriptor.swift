@@ -195,6 +195,7 @@ public struct TranscriptionModelDescriptor: Identifiable, Codable, Equatable, Se
         case fluidAudioCoreML
         case canaryCoreML
         case gigaAMCoreML
+        case tinyASR
 
         public var runtimeBadge: String {
             switch self {
@@ -206,6 +207,8 @@ public struct TranscriptionModelDescriptor: Identifiable, Codable, Equatable, Se
                 "Canary · Core ML/ANE"
             case .gigaAMCoreML:
                 "GigaAM · Core ML/ANE"
+            case .tinyASR:
+                "tinyasr · CPU"
             }
         }
     }
@@ -270,6 +273,10 @@ public enum ModelInstallSource: Equatable, Sendable, Codable {
     case bolabolCDN(packageID: String, baseURL: URL)
     case googleDrive(packageID: String, fileIDs: [String: String])
     case fluidAudio(version: String)
+    /// Plain HTTP files (e.g. a GitHub raw URL) downloaded into the model folder.
+    /// `files` maps the remote file name to the name it gets on disk; `.gz` entries are
+    /// decompressed in place after downloading.
+    case urlFiles(packageID: String, baseURL: URL, files: [String: String])
 }
 
     public var id: String
@@ -325,7 +332,7 @@ public enum ModelInstallSource: Equatable, Sendable, Codable {
         switch backend {
         case .whisperKitCoreML:
             "openai_whisper-\(modelName)"
-        case .fluidAudioCoreML, .canaryCoreML, .gigaAMCoreML:
+        case .fluidAudioCoreML, .canaryCoreML, .gigaAMCoreML, .tinyASR:
             modelName
         }
     }
@@ -351,6 +358,12 @@ public enum ModelInstallSource: Equatable, Sendable, Codable {
                 packageID: "bolabol-canary-1b-v2-coreml-r1",
                 fileIDs: Canary1BDriveFileIDs.table
             )
+        case "tinyasr-en-ru-uk":
+            return .urlFiles(
+                packageID: "tinyasr-en-ru-uk",
+                baseURL: TinyASRCatalog.modelsBaseURL,
+                files: TinyASRCatalog.sharedRuntimeFiles.merging(["en-ru-uk.tzf.gz": "en-ru-uk.tzf"]) { $1 }
+            )
         default:
             if backend == .fluidAudioCoreML {
                 return .fluidAudio(version: "v3")
@@ -370,6 +383,8 @@ public enum ModelInstallSource: Equatable, Sendable, Codable {
             return "canary/180m-flash"
         case "gigaam-v3-rnnt-coreml":
             return "gigaam/v3-rnnt"
+        case "tinyasr-en-ru-uk":
+            return "tinyasr/en-ru-uk"
         default:
             return modelFolderName
         }
@@ -451,6 +466,15 @@ public enum ModelInstallSource: Equatable, Sendable, Codable {
             return ASRModelCapabilities(
                 supportsAutoLanguageDetect: false,
                 supportedLanguageCodes: ["ru"],
+                maxChunkSeconds: 30.0,
+                approxDownloadBytes: estimateBytes(from: downloadSize),
+                isRecommendedForPrimaryRU: true,
+                isRecommendedForEnDeFrEs: false
+            )
+        case .tinyASR:
+            return ASRModelCapabilities(
+                supportsAutoLanguageDetect: true,
+                supportedLanguageCodes: ["auto", "ru", "uk", "en"],
                 maxChunkSeconds: 30.0,
                 approxDownloadBytes: estimateBytes(from: downloadSize),
                 isRecommendedForPrimaryRU: true,
@@ -666,13 +690,58 @@ public extension TranscriptionModelCatalog {
                 )
             ),
             GigaAMVariant.russian.descriptor,
-            GigaAMVariant.multilingual.descriptor
+            GigaAMVariant.multilingual.descriptor,
+            TinyASRCatalog.enRuUkDescriptor
         ]
     )
     } catch {
         fatalError("Native WhisperKit catalog has duplicate model IDs: \(error)")
     }
 }()
+}
+
+/// tinyasr language packs and the runtime files they share.
+/// Packs are published as gzip'd files in the upstream repository's `models/` directory.
+public enum TinyASRCatalog {
+    public static let modelsBaseURL = URL(string: "https://raw.githubusercontent.com/dkaraush/tinyasr/main/models/")!
+
+    /// Language detection and paragraphing files every pack needs alongside its `.tzf`.
+    public static let sharedRuntimeFiles: [String: String] = [
+        "silero_vad.onnx.gz": "silero_vad.onnx",
+        "tinylid.bin.gz": "tinylid.bin",
+        "tinypar.tpar.gz": "tinypar.tpar",
+    ]
+
+    /// Files that must be present for an installed tinyasr pack to count as complete.
+    public static func requiredFiles(packID: String) -> [String] {
+        ["\(packID).tzf", "silero_vad.onnx", "tinylid.bin", "tinypar.tpar"]
+    }
+
+    public static let enRuUkDescriptor = TranscriptionModelDescriptor(
+        id: "tinyasr-en-ru-uk",
+        displayName: "tinyasr RU/UK/EN",
+        modelName: "en-ru-uk",
+        modelRepositoryID: "dkaraush/tinyasr",
+        snapshotGlob: "**",
+        backend: .tinyASR,
+        languageSupport: .multilingual,
+        downloadSize: "~33 MB",
+        badge: "RU/UK/EN · auto language",
+        description: "Compact 0.1 B multilingual recognizer (Russian, Ukrainian, English) running on the CPU. "
+            + "Detects the language automatically, adds punctuation and cleans up filler words.",
+        accuracy: 4,
+        speed: 5,
+        isRecommended: true,
+        capabilities: ASRModelCapabilities(
+            supportsAutoLanguageDetect: true,
+            supportedLanguageCodes: ["auto", "ru", "uk", "en"],
+            maxChunkSeconds: 30.0,
+            minOSVersion: nil,
+            approxDownloadBytes: 33_000_000,
+            isRecommendedForPrimaryRU: true,
+            isRecommendedForEnDeFrEs: true
+        )
+    )
 }
 
 /// Core ML exports with a shared formatted RNN-T head. The v3 graph uses a separate contract.

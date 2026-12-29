@@ -324,7 +324,7 @@ public enum TranscriptionSessionResolver {
                 engineIdentity: engineIdentity,
                 snapshot: snapshot
             )
-        case .whisperKitCoreML, .fluidAudioCoreML:
+        case .whisperKitCoreML, .fluidAudioCoreML, .tinyASR:
             return resolveLegacyWhisperFamily(
                 model: model,
                 folderURL: folderURL,
@@ -573,7 +573,7 @@ public enum TranscriptionSessionResolver {
         snapshot: TranscriptionSessionSnapshot
     ) -> TranscriptionSessionResolution {
         let languageCode = normalizedLanguageCode(snapshot.legacyLanguageCode ?? "auto")
-        let isMultilingual = model.backend == .whisperKitCoreML
+        let isMultilingual = (model.backend == .whisperKitCoreML || model.backend == .tinyASR)
             && model.languageSupport == .multilingual
         let route: TranscriptionLanguageRoute
         let languageMode: TranscriptionLanguageMode
@@ -887,7 +887,7 @@ public enum HUDLanguageMenuPolicy {
         switch purpose {
         case .explicitASRSource:
             switch effectiveBackend {
-            case .canaryCoreML, .whisperKitCoreML, .fluidAudioCoreML:
+            case .canaryCoreML, .whisperKitCoreML, .fluidAudioCoreML, .tinyASR:
                 codes = normalizedDistinctCodes(supportedSourceCodes)
             case .gigaAMCoreML:
                 // Legacy Russian-only callers omit the source list. Only v2 declares an Auto slot.
@@ -903,7 +903,7 @@ public enum HUDLanguageMenuPolicy {
         switch purpose {
         case .explicitASRSource:
             switch effectiveBackend {
-            case .canaryCoreML, .whisperKitCoreML, .fluidAudioCoreML:
+            case .canaryCoreML, .whisperKitCoreML, .fluidAudioCoreML, .tinyASR:
                 selectable = codes.count > 1
             case .gigaAMCoreML:
                 selectable = includesAutomatic || codes.count > 1

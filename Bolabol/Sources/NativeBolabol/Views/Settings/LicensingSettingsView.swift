@@ -263,8 +263,3 @@ struct LicensingSettingsView: View {
         NSWorkspace.shared.open(url)
     }
 }
-
-#Preview {
-    LicensingSettingsView()
-        .frame(width: 720, height: 640)
-}

@@ -1879,6 +1879,10 @@ struct ContentView: View {
                     return
                 case .gigaAMCoreML:
                     return
+                case .tinyASR:
+                    // tinyasr detects the source language itself; the HUD
+                    // language control only switches the output target.
+                    return
                 case .whisperKitCoreML, .fluidAudioCoreML:
                     break
                 }
@@ -2035,7 +2039,7 @@ struct ContentView: View {
                 currentCode = persistentHUDForceTargetLanguage ? (hudTargetOverride ?? languages.additionalLanguageCode) : "auto"
                 purpose = .targetLanguageSelection
             }
-        case .whisperKitCoreML, .fluidAudioCoreML:
+        case .whisperKitCoreML, .fluidAudioCoreML, .tinyASR:
             if transcriptionModelStore.settings.backend == .geminiCloud {
                 isAutomatic = !persistentHUDForceTargetLanguage
                 currentCode = persistentHUDForceTargetLanguage ? (hudTargetOverride ?? languages.additionalLanguageCode) : "auto"
@@ -2116,7 +2120,7 @@ struct ContentView: View {
             if (pendingHotkeySession?.plan.model ?? transcriptionModelStore.activeModel)?.isMultilingualGigaAM == true {
                 selectGigaAMSource(normalizedCode)
             }
-        case .whisperKitCoreML, .fluidAudioCoreML:
+        case .whisperKitCoreML, .fluidAudioCoreML, .tinyASR:
             applyTargetSelection(normalizedCode, backend: backend)
         }
     }
@@ -2468,16 +2472,4 @@ struct ContentView: View {
             )
         }
     }
-}
-
-#Preview {
-    ContentView()
-        .environmentObject(PolishingEngineStore.live())
-        .environmentObject(PromptTemplateStore.live())
-        .environmentObject(TranscriptionModelStore.live())
-        .environmentObject(TranscriptionEngineStore.live())
-        .environmentObject(HotkeySettingsStore.live())
-        .environmentObject(GeneralSettingsStore.live())
-        .environmentObject(UsageStatisticsStore.live())
-        .environmentObject(UpdateCoordinator(driver: FakeUpdateDriver()))
 }

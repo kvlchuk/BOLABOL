@@ -1,6 +1,11 @@
 // swift-tools-version: 6.0
 
 import PackageDescription
+import Foundation
+
+/// Absolute path of the package root, used to link the prebuilt tinyasr static library.
+let PackageRoot = #filePath
+    .replacingOccurrences(of: "/Package.swift", with: "")
 
 let package = Package(
     name: "NativeBolabol",
@@ -44,7 +49,8 @@ let package = Package(
                 .product(name: "FluidAudio", package: "FluidAudio"),
                 .product(name: "HuggingFace", package: "swift-huggingface"),
                 .product(name: "Tokenizers", package: "swift-transformers"),
-                .product(name: "Sparkle", package: "Sparkle")
+                .product(name: "Sparkle", package: "Sparkle"),
+                "CTinyASR"
             ],
             path: "Sources/NativeBolabol",
             exclude: [
@@ -60,6 +66,20 @@ let package = Package(
         .target(
             name: "NativeBolabolCore",
             path: "Sources/NativeBolabolCore"
+        ),
+        // Prebuilt Rust static library (tinyasr C API). Rebuild with script/build_tinyasr.sh.
+        .target(
+            name: "CTinyASR",
+            path: "Sources/CTinyASR",
+            publicHeadersPath: "include",
+            linkerSettings: [
+                .unsafeFlags([
+                    "-L\(PackageRoot)/Sources/CTinyASR",
+                    "-ltinyasr",
+                    "-framework", "Security",
+                    "-framework", "CoreFoundation"
+                ])
+            ]
         ),
         .executableTarget(
             name: "NativeBolabolPolishWorker",

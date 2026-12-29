@@ -62,19 +62,6 @@ struct SettingsView: View {
     }
 }
 
-#Preview {
-    SettingsView()
-        .environmentObject(PolishingEngineStore.live())
-        .environmentObject(PromptTemplateStore.live())
-        .environmentObject(TranscriptionModelStore.live())
-        .environmentObject(TranscriptionEngineStore.live())
-        .environmentObject(HotkeySettingsStore.live())
-        .environmentObject(GeneralSettingsStore.live())
-        .environmentObject(UsageStatisticsStore.live())
-        .environmentObject(AccessibilityPermissionStore.live())
-        .environmentObject(GlossaryStore(settings: GlossarySettings(enabled: true, entries: [])))
-}
-
 private struct ScrollViewConfigurator: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         NSView()

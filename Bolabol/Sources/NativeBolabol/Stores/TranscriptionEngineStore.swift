@@ -121,6 +121,7 @@ final class TranscriptionEngineStore: ObservableObject {
     private var parakeetEngines: [String: ParakeetTranscriptionEngine] = [:]
     private var canaryEngines: [String: CanaryCoreMLEngine] = [:]
     private var gigaAMEngines: [String: GigaAMCoreMLEngine] = [:]
+    private var tinyASREngines: [String: TinyASREngine] = [:]
 
     private func engine(
         for activeModel: ActiveTranscriptionModel
@@ -134,6 +135,8 @@ final class TranscriptionEngineStore: ObservableObject {
             cachedCanaryEngine(for: activeModel)
         case .gigaAMCoreML:
             cachedGigaAMEngine(for: activeModel)
+        case .tinyASR:
+            cachedTinyASREngine(for: activeModel)
         }
     }
 
@@ -255,5 +258,26 @@ final class TranscriptionEngineStore: ObservableObject {
         whisperKitEngines.removeAll()
         canaryEngines.removeAll()
         gigaAMEngines.removeAll()
+        tinyASREngines.removeAll()
+    }
+
+    private func cachedTinyASREngine(
+        for activeModel: ActiveTranscriptionModel
+    ) -> TinyASREngine {
+        let cacheKey = [
+            activeModel.model.id,
+            activeModel.modelFolderURL.path
+        ].joined(separator: "|")
+
+        if let cachedEngine = tinyASREngines[cacheKey] {
+            return cachedEngine
+        }
+
+        let engine = TinyASREngine(
+            model: activeModel.model,
+            modelFolderURL: activeModel.modelFolderURL
+        )
+        tinyASREngines = [cacheKey: engine]
+        return engine
     }
 }

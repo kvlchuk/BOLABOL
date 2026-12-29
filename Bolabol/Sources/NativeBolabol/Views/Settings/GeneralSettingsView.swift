@@ -485,8 +485,3 @@ struct RetentionLimitPicker: View {
         }
     }
 }
-
-#Preview {
-    GeneralSettingsView()
-        .environmentObject(GeneralSettingsStore.live())
-}
