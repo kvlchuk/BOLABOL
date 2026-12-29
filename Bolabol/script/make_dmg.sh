@@ -27,6 +27,12 @@ trap 'rm -rf "$STAGING"' EXIT
 /usr/bin/ditto "$APP_BUNDLE" "$STAGING/$VOLNAME.app"
 ln -s /Applications "$STAGING/Applications"
 
+# Instructions sit next to the app in the disk image, so whoever opens the
+# DMG sees how to get past Gatekeeper without hunting for a README.
+if [[ -f "$ROOT_DIR/INSTALL-RU.md" ]]; then
+  cp "$ROOT_DIR/INSTALL-RU.md" "$STAGING/Инструкция.txt"
+fi
+
 rm -f "$OUTPUT_DMG" "$DIST_DIR/temp.dmg"
 hdiutil create -fs HFS+ -srcfolder "$STAGING" -volname "$VOLNAME" -format UDRW \
   "$DIST_DIR/temp.dmg" >/dev/null
