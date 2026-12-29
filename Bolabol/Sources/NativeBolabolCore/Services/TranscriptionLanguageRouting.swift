@@ -297,6 +297,7 @@ public enum TranscriptionSessionResolver {
         guard !model.capabilities.supportsAutoLanguageDetect
                 || model.backend == .whisperKitCoreML
                 || model.backend == .fluidAudioCoreML
+                || model.backend == .tinyASR
                 || model.isMultilingualGigaAM
         else {
             return .unavailable(.invalidCapabilities(modelID: model.id))

@@ -633,7 +633,11 @@ final class TranscriptionModelStore: ObservableObject {
             try fileManager.moveItem(at: tempURL, to: stagingURL)
 
             if decompress {
-                let outputURL = try decompressGzipFile(at: stagingURL, to: targetURL)
+                // Inflate into a separate scratch file first: the target may
+                // already hold a previous copy, and moving a file onto itself
+                // fails.
+                let scratchURL = destination.appendingPathComponent(localName + ".decompress")
+                let outputURL = try decompressGzipFile(at: stagingURL, to: scratchURL)
                 try? fileManager.removeItem(at: targetURL)
                 try fileManager.moveItem(at: outputURL, to: targetURL)
                 try? fileManager.removeItem(at: stagingURL)
